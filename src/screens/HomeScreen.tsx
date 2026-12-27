@@ -1,7 +1,10 @@
+
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
-import { useState, useEffect } from 'react';
+import { useState, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+
 import {
   StyleSheet,
   Text,
@@ -24,6 +27,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [sessions, setSessions] = useState<TutorSession[]>([]);
+  const [bookedIds, setBookedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
@@ -73,11 +77,36 @@ export default function HomeScreen({ navigation }: Props) {
         .select('*')
         .order('id', { ascending: true });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       setSessions(data ?? []);
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) throw userError;
+
+      if (user) {
+        const {
+          data: bookings,
+          error: bookingError,
+        } = await supabase
+          .from('bookings')
+          .select('session_id')
+          .eq('user_id', user.id);
+
+        if (bookingError) throw bookingError;
+
+        setBookedIds(
+          (bookings ?? []).map(
+            (booking) => booking.session_id
+          )
+        );
+      } else {
+        setBookedIds([]);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -89,9 +118,11 @@ export default function HomeScreen({ navigation }: Props) {
     }
   };
 
-  useEffect(() => {
-    fetchSessions();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchSessions();
+    }, [])
+  );
 
   const categories = [
     'All',
@@ -109,7 +140,6 @@ export default function HomeScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
-
       <View style={styles.header}>
         <Text style={styles.title}>TutorHub</Text>
 
@@ -127,6 +157,15 @@ export default function HomeScreen({ navigation }: Props) {
       <Text style={styles.subtitle}>
         Available Tutoring Sessions
       </Text>
+
+      <TouchableOpacity
+        style={styles.myBookingsButton}
+        onPress={() => navigation.navigate('MyBookings')}
+      >
+        <Text style={styles.myBookingsText}>
+          My Bookings ({bookedIds.length})
+        </Text>
+      </TouchableOpacity>
 
       <TextInput
         style={styles.searchInput}
@@ -173,13 +212,17 @@ export default function HomeScreen({ navigation }: Props) {
         </View>
       ) : error ? (
         <View style={styles.center}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text style={styles.errorText}>
+            {error}
+          </Text>
 
           <TouchableOpacity
             style={styles.retryButton}
             onPress={fetchSessions}
           >
-            <Text style={styles.retryText}>Try Again</Text>
+            <Text style={styles.retryText}>
+              Try Again
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -189,6 +232,7 @@ export default function HomeScreen({ navigation }: Props) {
           keyExtractor={(item) => item.id.toString()}
           refreshing={loading}
           onRefresh={fetchSessions}
+          showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <Text style={styles.message}>
               No tutoring sessions found.
@@ -197,7 +241,7 @@ export default function HomeScreen({ navigation }: Props) {
           renderItem={({ item }) => (
             <SessionCard
               session={item}
-              booked={false}
+              booked={bookedIds.includes(item.id)}
               onPress={() =>
                 navigation.navigate('SessionDetails', {
                   session: item,
@@ -245,7 +289,19 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 16,
     color: '#64748B',
-    marginBottom: 20,
+    marginBottom: 16,
+  },
+  myBookingsButton: {
+    backgroundColor: '#172554',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  myBookingsText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
   searchInput: {
     backgroundColor: '#FFFFFF',
