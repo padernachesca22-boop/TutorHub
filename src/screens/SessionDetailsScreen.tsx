@@ -1,5 +1,12 @@
-
-import { StyleSheet, Text, View, ScrollView } from 'react-native';
+import { useState } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+} from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { TutorSession } from '../types/tutoring';
 
@@ -13,6 +20,15 @@ type Props = NativeStackScreenProps<
 
 export default function SessionDetailsScreen({ route }: Props) {
   const { session } = route.params;
+  const [booked, setBooked] = useState(false);
+
+const handleBooking = () => {
+  setBooked(true);
+  Alert.alert(
+    'Booking Successful!',
+    'You have successfully booked this session.'
+  );
+};
 
   return (
     <ScrollView style={styles.container}>
@@ -37,6 +53,18 @@ export default function SessionDetailsScreen({ route }: Props) {
 
         <Text style={styles.label}>Available Seats</Text>
         <Text style={styles.value}>{session.seats}</Text>
+        <TouchableOpacity
+  style={[
+    styles.bookButton,
+    (booked || session.seats <= 0) && styles.disabledButton,
+  ]}
+  onPress={handleBooking}
+  disabled={booked || session.seats <= 0}
+>
+  <Text style={styles.bookButtonText}>
+    {booked ? 'Already Booked' : session.seats <= 0 ? 'Fully Booked' : 'Book Session'}
+  </Text>
+</TouchableOpacity>
       </View>
     </ScrollView>
   );
@@ -75,4 +103,19 @@ const styles = StyleSheet.create({
     color: '#172554',
     marginTop: 5,
   },
+  bookButton: {
+  backgroundColor: '#172554',
+  padding: 16,
+  borderRadius: 12,
+  marginTop: 24,
+  alignItems: 'center',
+},
+bookButtonText: {
+  color: '#FFFFFF',
+  fontSize: 16,
+  fontWeight: 'bold',
+},
+disabledButton: {
+  backgroundColor: '#94A3B8',
+},
 });
