@@ -1,5 +1,4 @@
-
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { useState, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -12,6 +11,7 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 
 import SessionCard from '../components/SessionCard';
@@ -26,6 +26,42 @@ export default function HomeScreen({ navigation }: Props) {
   const [sessions, setSessions] = useState<TutorSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Logout',
+      'Are you sure you want to logout?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Logout',
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+
+            try {
+              const { error } = await supabase.auth.signOut();
+
+              if (error) {
+                Alert.alert('Logout Failed', error.message);
+              }
+            } catch {
+              Alert.alert(
+                'Logout Failed',
+                'Please try again.'
+              );
+            } finally {
+              setLoggingOut(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const fetchSessions = async () => {
     setLoading(true);
@@ -73,7 +109,20 @@ export default function HomeScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>TutorHub</Text>
+
+      <View style={styles.header}>
+        <Text style={styles.title}>TutorHub</Text>
+
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          disabled={loggingOut}
+        >
+          <Text style={styles.logoutText}>
+            {loggingOut ? 'Logging out...' : 'Logout'}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       <Text style={styles.subtitle}>
         Available Tutoring Sessions
@@ -117,6 +166,7 @@ export default function HomeScreen({ navigation }: Props) {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#172554" />
+
           <Text style={styles.message}>
             Loading tutoring sessions...
           </Text>
@@ -170,10 +220,27 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingHorizontal: 16,
   },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   title: {
     fontSize: 30,
     fontWeight: 'bold',
     color: '#172554',
+  },
+  logoutButton: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  logoutText: {
+    color: '#DC2626',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
   subtitle: {
     fontSize: 16,
