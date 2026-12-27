@@ -1,6 +1,8 @@
 
 import { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Location from 'expo-location';
+
 import {
   StyleSheet,
   Text,
@@ -8,6 +10,7 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 
 import { supabase } from '../lib/supabase';
@@ -25,6 +28,7 @@ export default function MyBookingsScreen() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [checkingIn, setCheckingIn] = useState<number | null>(null);
 
   const fetchBookings = async () => {
     setLoading(true);
@@ -80,6 +84,89 @@ export default function MyBookingsScreen() {
     }, [])
   );
 
+  const handleCheckIn = async (booking: Booking) => {
+    if (booking.checked_in || checkingIn !== null) {
+      return;
+    }
+
+    setCheckingIn(booking.session_id);
+
+    try {
+      const enabled = await Location.hasServicesEnabledAsync();
+
+      if (!enabled) {
+        Alert.alert(
+          'GPS Disabled',
+          'Please turn on Location Services.'
+        );
+        return;
+      }
+
+      const { status } =
+        await Location.requestForegroundPermissionsAsync();
+
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Denied',
+          'Please allow location access to check in.'
+        );
+        return;
+      }
+
+      const location =
+        await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+
+      const { latitude, longitude, accuracy } =
+        location.coords;
+
+      if (accuracy === null || accuracy > 50) {
+        Alert.alert(
+          'Weak GPS Signal',
+          'Please move to an open area and try again.'
+        );
+        return;
+      }
+
+      const { data, error } = await supabase.rpc(
+        'check_in_booking',
+        {
+          p_session_id: booking.session_id,
+          p_lat: latitude,
+          p_lng: longitude,
+        }
+      );
+
+      if (error) {
+        Alert.alert('Check-in Failed', error.message);
+        return;
+      }
+
+      setBookings((previous) =>
+        previous.map((item) =>
+          item.id === booking.id
+            ? { ...item, checked_in: true }
+            : item
+        )
+      );
+
+      Alert.alert(
+        'Check-in Successful!',
+        `Attendance confirmed. Distance: ${Math.round(Number(data))} meters.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Check-in Failed',
+        err instanceof Error
+          ? err.message
+          : 'Please try again.'
+      );
+    } finally {
+      setCheckingIn(null);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>
@@ -87,7 +174,7 @@ export default function MyBookingsScreen() {
       </Text>
 
       <Text style={styles.subtitle}>
-        View your booked sessions.
+        View your bookings and check in.
       </Text>
 
       {loading ? (
@@ -169,13 +256,37 @@ export default function MyBookingsScreen() {
                 {item.session.room}
               </Text>
 
-              <View style={styles.checkInContainer}>
-                <Text style={styles.checkInText}>
-                  {item.checked_in
-                    ? 'Attendance confirmed'
-                    : 'Waiting for GPS Check-in'}
+              <TouchableOpacity
+                style={[
+                  styles.checkInButton,
+                  item.checked_in &&
+                    styles.checkedInButton,
+                  checkingIn !== null &&
+                    !item.checked_in &&
+                    styles.disabledButton,
+                ]}
+                disabled={
+                  item.checked_in || checkingIn !== null
+                }
+                onPress={() => handleCheckIn(item)}
+              >
+                {checkingIn === item.session_id ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.buttonText}>
+                    {item.checked_in
+                      ? 'Attendance Confirmed'
+                      : 'GPS Check-in'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              {!item.checked_in && (
+                <Text style={styles.hint}>
+                  You must be within 100 meters
+                  of the tutoring location.
                 </Text>
-              </View>
+              )}
             </View>
           )}
         />
@@ -246,16 +357,24 @@ const styles = StyleSheet.create({
     color: '#172554',
     marginTop: 4,
   },
-  checkInContainer: {
-    backgroundColor: '#E2E8F0',
-    padding: 12,
-    borderRadius: 10,
+  checkInButton: {
+    backgroundColor: '#172554',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
     marginTop: 18,
   },
-  checkInText: {
-    color: '#475569',
-    fontWeight: '600',
+  checkedInButton: {
+    backgroundColor: '#16A34A',
+  },
+  disabledButton: {
+    backgroundColor: '#94A3B8',
+  },
+  hint: {
+    color: '#64748B',
+    fontSize: 12,
     textAlign: 'center',
+    marginTop: 8,
   },
   center: {
     flex: 1,
@@ -282,6 +401,7 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#FFFFFF',
     fontWeight: 'bold',
+    textAlign: 'center',
   },
   emptyContainer: {
     alignItems: 'center',
